@@ -119,12 +119,35 @@ class LaterLowTest(unittest.TestCase):
                 watch_paths=(watch,),
                 fetch_missing=False,
             )
+            pasted = later_low_payload(
+                symbols="000001",
+                ohlc_path=cache,
+                watch_paths=(watch,),
+                fetch_missing=False,
+                universe="paste",
+            )
+            blank = later_low_payload(
+                symbols="",
+                ohlc_path=cache,
+                watch_paths=(watch,),
+                universe="paste",
+            )
         self.assertTrue(payload["ok"])
         report = payload["report"]
         self.assertEqual([row["symbol"] for row in report["rows"]], ["000001"])
         self.assertIn("贴近 20%", report["rows"][0]["reason"])
         self.assertEqual(report["unrelated_count"], 2)
+        self.assertEqual(report["pasted"], 0)
         self.assertIn("不并入百亚启动段", " ".join(report["notes"]))
+        self.assertIn("只含组合", " ".join(report["notes"]))
+        paste_report = pasted["report"]
+        self.assertEqual([row["symbol"] for row in paste_report["rows"]], ["000001"])
+        self.assertEqual(paste_report["unrelated_count"], 0)
+        self.assertEqual(paste_report["watched"], 0)
+        self.assertIn("只含粘贴", " ".join(paste_report["notes"]))
+        self.assertTrue(blank["empty"])
+        self.assertEqual(blank["message"], "没有粘贴代码。")
+        self.assertIsNone(blank["report"])
 
     def test_launch_similarity_stays_on_four_factors(self):
         frame = _feet(12.36, 12.36 * 1.20)

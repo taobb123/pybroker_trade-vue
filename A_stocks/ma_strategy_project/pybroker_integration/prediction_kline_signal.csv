@@ -1,2 +1,2 @@
 ﻿stock_name,t1_pred_direction_label,predicted_direction_label,anchor_t,t1_date,compare_dates,real_sequence,pred_sequence,same_count,diff_count,regime_label,predicted_direction,t1_pred_direction,regime,symbol
-莲花控股,红柱,跌,2026-11-17,2026-11-18,2026-11-13|2026-11-16|2026-11-17,绿绿红,绿绿绿,2,1,后续不同概率偏高,down,red,diff_bias,600186
+海能达,绿柱,跌,2026-12-04,2026-12-07,2026-12-02|2026-12-03|2026-12-04,红红绿,绿红红,1,2,后续相同概率偏高,down,green,same_bias,002583

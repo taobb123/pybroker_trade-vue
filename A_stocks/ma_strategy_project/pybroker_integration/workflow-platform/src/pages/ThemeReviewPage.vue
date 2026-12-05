@@ -145,17 +145,30 @@ async function loadCatalog() {
   }
 }
 
+function hasTodayBrief(): boolean {
+  return briefs.value.some((item) => item.date === shanghaiDay(0))
+}
+
 function briefDate(): string {
+  const today = shanghaiDay(0)
+  if (!hasTodayBrief()) return today
   const fromPath = dailyPath.value.replace(/^reports\//, '').replace(/\.md$/, '')
   if (/^\d{4}-\d{2}-\d{2}$/.test(fromPath)) return fromPath
-  return shanghaiDay(0)
+  return today
 }
+
+const briefButtonLabel = computed(() => {
+  const creating = !hasTodayBrief()
+  if (briefRunning.value) return creating ? '正在生成…' : '正在重跑…'
+  return creating ? '生成今日简报' : '重跑复盘简报'
+})
 
 async function rerunBrief() {
   if (briefRunning.value) return
   briefRunning.value = true
   briefMessage.value = ''
   briefError.value = ''
+  const creatingToday = !hasTodayBrief()
   const date = briefDate()
   try {
     const result = await rerunDailyBrief(date)
@@ -163,7 +176,7 @@ async function rerunBrief() {
       briefError.value = result.message || '复盘简报没有完成'
       return
     }
-    briefMessage.value = `${date} 复盘简报已重跑`
+    briefMessage.value = creatingToday ? `${date} 复盘简报已生成` : `${date} 复盘简报已重跑`
     await loadBriefs()
     dailyPath.value = result.path || `reports/${date}.md`
     briefReload.value += 1
@@ -232,8 +245,11 @@ function pct(value: number | null): string {
           </Select>
           <span class="text-xs text-muted-foreground">{{ briefs.length }} 份</span>
           <Button size="sm" class="h-8" :disabled="briefRunning" @click="rerunBrief">
-            {{ briefRunning ? '正在重跑…' : '重跑复盘简报' }}
+            {{ briefButtonLabel }}
           </Button>
+          <span v-if="!hasTodayBrief() && !briefRunning" class="text-xs text-muted-foreground">
+            当天还没有简报，将生成 {{ shanghaiDay(0) }}
+          </span>
           <span v-if="briefMessage" class="text-xs text-muted-foreground">{{ briefMessage }}</span>
           <span v-if="briefError" class="text-xs text-destructive">{{ briefError }}</span>
         </div>

@@ -138,7 +138,7 @@ class LaunchMatchTest(unittest.TestCase):
         self.assertEqual(template["yang"], 3)
         self.assertLess(day2, len(frame))
 
-    def test_payload_merges_paste_and_skips_unrelated_reasons(self):
+    def test_watch_and_paste_stay_separate(self):
         match_c, match_l = _sawtooth()
         base = match_c[-1]
         for pct in (0.04, 0.03, 0.05):
@@ -159,25 +159,58 @@ class LaunchMatchTest(unittest.TestCase):
             pd.DataFrame({"symbol": ["000001", "000002"], "stock_name": ["甲", "乙"]}).to_csv(watch, index=False)
             cache = root / "ohlc.csv"
             ohlc.to_csv(cache, index=False)
-            payload = launch_payload(
+            calls = {"n": 0}
+
+            def _fetch(*_args, **_kwargs):
+                calls["n"] += 1
+                raise AssertionError("观察池不应补日线")
+
+            watched = launch_payload(
+                symbols="600001 003006",
+                ohlc_path=cache,
+                watch_paths=(watch,),
+                fetch_missing=True,
+                fetcher=_fetch,
+                universe="watch",
+            )
+            pasted = launch_payload(
                 symbols="600001 003006",
                 ohlc_path=cache,
                 watch_paths=(watch,),
                 fetch_missing=False,
+                universe="paste",
             )
-        self.assertTrue(payload["ok"])
-        report = payload["report"]
+            blank = launch_payload(
+                symbols="  ",
+                ohlc_path=cache,
+                watch_paths=(watch,),
+                universe="paste",
+            )
+        self.assertEqual(calls["n"], 0)
+        self.assertTrue(watched["ok"])
+        report = watched["report"]
         symbols = [row["symbol"] for row in report["rows"]]
         self.assertIn("000001", symbols)
-        self.assertIn("600001", symbols)
+        self.assertNotIn("600001", symbols)
         self.assertNotIn("003006", symbols)
         self.assertNotIn("000002", symbols)
+        self.assertEqual(report["pasted"], 0)
         self.assertTrue(all(row["reason"] for row in report["rows"]))
         self.assertEqual(report["unrelated_count"], 1)
-        self.assertEqual(report["unrelated_pasted"], [])
-        self.assertIn("不参与对照", " ".join(report["notes"]))
+        self.assertNotIn("不参与对照", " ".join(report["notes"]))
+        self.assertIn("只含组合", " ".join(report["notes"]))
         for row in report["rows"]:
             self.assertNotIn("没有相关性", row["reason"])
+        paste_report = pasted["report"]
+        paste_symbols = [row["symbol"] for row in paste_report["rows"]]
+        self.assertEqual(paste_symbols, ["600001"])
+        self.assertEqual(paste_report["watched"], 0)
+        self.assertEqual(paste_report["unrelated_count"], 0)
+        self.assertIn("不参与对照", " ".join(paste_report["notes"]))
+        self.assertIn("只含粘贴", " ".join(paste_report["notes"]))
+        self.assertTrue(blank["empty"])
+        self.assertEqual(blank["message"], "没有粘贴代码。")
+        self.assertIsNone(blank["report"])
 
 
 def _reason_of(frame, template) -> str:

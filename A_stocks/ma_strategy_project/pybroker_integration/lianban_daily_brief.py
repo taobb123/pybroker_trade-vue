@@ -27,16 +27,8 @@ MCP_URL = "https://lianban.net/mcp"
 TIANTI_URL = "https://lianban.net/tianti.html"
 KLINE_URL = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
 ZB_POOL_URL = "https://push2ex.eastmoney.com/getTopicZBPool"
-INDUSTRY_URL = "https://push2.eastmoney.com/api/qt/ulist.np/get"
 NEWS_URL = "https://search-api-web.eastmoney.com/search/jsonp"
-INDEXES = (
-    ("上证", "1.000001"),
-    ("深证", "0.399001"),
-    ("创业板", "0.399006"),
-    ("科创50", "1.000688"),
-    ("上证50", "1.000016"),
-    ("北证50", "0.899050"),
-)
+MARKET_URL = "https://lianban.net/market.html"
 NEWS_NOISE = ("龙虎榜", "提示风险", "回购", "美股", "盘前", "晨会", "快报", "速览", "期货")
 MCP_CONFIG = Path.home() / ".cursor" / "mcp.json"
 TZ = ZoneInfo("Asia/Shanghai")
@@ -632,47 +624,39 @@ def _collect_news(keyword: str, day: str, page_limit: int = 12) -> list[dict]:
     return rows
 
 
-def _kline_bar(secid: str, day: str) -> dict | None:
-    end = day.replace("-", "")
-    query = urllib.parse.urlencode(
-        {
-            "secid": secid,
-            "klt": "101",
-            "fqt": "1",
-            "end": end,
-            "lmt": "5",
-            "fields1": "f1",
-            "fields2": "f51,f57,f59",
-        }
-    )
-    body, _ctype = _request(
-        f"{KLINE_URL}?{query}",
-        None,
-        {"User-Agent": BROWSER_UA, "Accept": "application/json", "Referer": "https://quote.eastmoney.com/"},
-        timeout=20,
-    )
-    data = json.loads(body)
-    for item in ((data.get("data") or {}).get("klines") or []):
-        parts = str(item).split(",")
-        if len(parts) < 3 or parts[0] != day:
+def parse_market_rows(html: str) -> list[dict]:
+    """市场观察页把近 60 日序列嵌在页面里，没有单独的指数涨跌接口。"""
+    match = re.search(r'<script[^>]*class="mk-data"[^>]*>(.*?)</script>', html, re.S)
+    if not match:
+        raise RuntimeError("连板网市场观察没有成交额数据")
+    data = json.loads(match.group(1))
+    rows = data.get("rows") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise RuntimeError("连板网市场观察没有成交额数据")
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def market_from_rows(rows: list[dict], day: str) -> dict:
+    """amt 单位是亿元。连板网这条序列是沪深成交额，不含北交所，也没有指数涨跌。"""
+    turnover = None
+    for row in rows:
+        if str(row.get("date") or "") != day:
             continue
-        return {"amount": float(parts[1]), "pct": float(parts[2])}
-    return None
+        amount = row.get("amt")
+        if amount is None or str(amount).strip() == "":
+            break
+        turnover = float(amount) * 1e8
+        break
+    return {"indices": [], "turnover": turnover}
 
 
 def fetch_market(day: str) -> dict:
-    indices = []
-    amounts: dict[str, float] = {}
-    for name, secid in INDEXES:
-        bar = _kline_bar(secid, day)
-        if bar is None:
-            continue
-        indices.append({"name": name, "pct": bar["pct"]})
-        amounts[name] = bar["amount"]
-    turnover = None
-    if "上证" in amounts and "深证" in amounts:
-        turnover = amounts["上证"] + amounts["深证"]
-    return {"indices": indices, "turnover": turnover}
+    html = fetch_html(MARKET_URL)
+    market = market_from_rows(parse_market_rows(html), day)
+    if market["turnover"] is None:
+        raise RuntimeError(f"连板网市场观察没有 {day} 的两市成交额")
+    log("连板网市场观察没有上证、深证、创业板、科创50、上证50、北证50涨跌，指数行留空")
+    return market
 
 
 def _news_page(keyword: str, page: int) -> list[dict]:
@@ -1508,15 +1492,29 @@ def render_report(
         lines.append("")
     if seam_sections:
         lines.extend(seam_sections)
+    if seam_sections and any(str(line).startswith("## 一进二") for line in seam_sections):
+        sources_extra_yijiner = True
+    else:
+        sources_extra_yijiner = False
     if quant_text:
         lines.append(quant_text.rstrip())
         lines.append("")
     page = review.get("page") or f"https://lianban.net/days/{day}.html"
-    sources = ["连板网 lianban.net"]
-    if indices or market.get("turnover") is not None or any((item.get("title") or "") for item in (logics or [])):
-        sources.append("指数、成交额、题材新闻与炸板池：东方财富")
+    lead = "连板网 lianban.net"
+    if market.get("turnover") is not None:
+        lead += "（含两市成交额）"
+    sources = [lead]
+    east = []
+    if any((item.get("title") or "") for item in (logics or [])):
+        east.append("题材新闻")
+    if any(str(line).startswith("## 炸板名单") for line in (seam_sections or [])):
+        east.append("炸板池")
+    if east:
+        sources.append("、".join(east) + "：东方财富")
     if quant_text:
         sources.append("量化复盘：Tushare Pro")
+    if sources_extra_yijiner:
+        sources.append("一进二封板与题材：Tushare Pro")
     lines.extend(
         [
             f"原文：{page}",
@@ -1762,56 +1760,260 @@ def fetch_zhaban_pool(day: str) -> list[dict]:
         stocks.extend(page_stocks)
         if not page_stocks or (total is not None and len(stocks) >= total):
             break
-    return fill_industry_names(stocks)
-
-
-def apply_industry_names(stocks: list[dict], names: dict[str, str]) -> list[dict]:
-    """用行情接口的行业全称替换炸板池里被截断的 hybk。"""
-    for item in stocks:
-        full = str(names.get(str(item.get("code") or "").strip()) or "").strip()
-        if full and full != "-":
-            item["industry"] = full
     return stocks
 
 
-def fetch_industry_names(codes: list[str]) -> dict[str, str]:
-    secids = [stock_secid(str(code).strip()) for code in codes if str(code or "").strip()]
-    found: dict[str, str] = {}
-    headers = {
-        "User-Agent": BROWSER_UA,
-        "Accept": "application/json",
-        "Referer": "https://quote.eastmoney.com/",
-    }
-    for start in range(0, len(secids), 50):
-        query = urllib.parse.urlencode(
+YIJINER_SENTENCE = (
+    "与其猜哪个首板会晋级，不如先把明显不该做的排掉："
+    "情绪处于退潮或冰点时整池不接力；"
+    "个股再排掉不在主线题材上的、封板很晚的、开板次数多的、高位补涨的。"
+    "剩下的池子小了，只表示没被排除。"
+)
+
+
+def _is_missing(value) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, float) and value != value:
+        return True
+    text = str(value).strip()
+    return text in ("", "None", "nan", "NaN", "<NA>")
+
+
+def _code6(ts_code: object) -> str:
+    digits = "".join(char for char in str(ts_code or "").split(".")[0] if char.isdigit())
+    if len(digits) < 6:
+        return ""
+    return digits[-6:]
+
+
+def emotion_blocks_relay(phase: str) -> bool:
+    text = str(phase or "")
+    return "退潮" in text or "冰点" in text
+
+
+def theme_on_mainline(theme: str, mains: list[str]) -> bool | None:
+    """题材命中任一主线为真。题材或主线缺失时不判断，避免把缺数据当成不在主线。"""
+    names = [str(name).strip() for name in mains if str(name or "").strip()]
+    text = str(theme or "").strip()
+    if not names or not text:
+        return None
+    parts = [part.strip() for part in re.split(r"[、,，/;；]+", text) if part.strip()]
+    for part in parts:
+        for name in names:
+            if theme_hit(part, name):
+                return True
+    return False
+
+
+def normalize_theme(value) -> str:
+    """把加号、竖线收成顿号，沿用现有的题材切分。空值和重复片段丢掉。"""
+    if _is_missing(value):
+        return ""
+    text = str(value).strip().replace("+", "、").replace("|", "、").replace("｜", "、")
+    parts = []
+    seen = set()
+    for part in re.split(r"[、,，/;；]+", text):
+        part = part.strip()
+        if not part or part in seen:
+            continue
+        seen.add(part)
+        parts.append(part)
+    return "、".join(parts)
+
+
+def first_boards_from_rows(limit_rows: list[dict], theme_rows: list[dict] | None) -> list[dict]:
+    """涨停列表里连板数为 1 的是首板。题材按代码拼上，对不上就留空。"""
+    themes: dict[str, str] = {}
+    for row in theme_rows or []:
+        code = _code6(row.get("ts_code"))
+        theme = normalize_theme(row.get("theme") or row.get("lu_desc"))
+        if code and theme:
+            themes[code] = theme
+    boards = []
+    for row in limit_rows or []:
+        if _is_missing(row.get("limit_times")):
+            continue
+        try:
+            if int(float(row.get("limit_times"))) != 1:
+                continue
+        except (TypeError, ValueError):
+            continue
+        code = _code6(row.get("ts_code"))
+        if not code:
+            continue
+        opens = row.get("open_times")
+        if _is_missing(opens):
+            open_times = None
+        else:
+            try:
+                open_times = int(float(opens))
+            except (TypeError, ValueError):
+                open_times = None
+        amount = row.get("fd_amount")
+        boards.append(
             {
-                "fltt": 2,
-                "np": 1,
-                "fields": "f12,f100",
-                "secids": ",".join(secids[start : start + 50]),
+                "code": code,
+                "name": "" if _is_missing(row.get("name")) else str(row.get("name")).strip(),
+                "theme": themes.get(code, ""),
+                "first_time": _fmt_seal_time(row.get("first_time")),
+                "open_times": open_times,
+                "fd_amount": None if _is_missing(amount) else amount,
             }
         )
-        body, _ctype = _request(f"{INDUSTRY_URL}?{query}", None, headers, timeout=20)
-        rows = ((json.loads(body).get("data") or {}).get("diff")) or []
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            code = str(row.get("f12") or "").strip()
-            name = str(row.get("f100") or "").strip()
-            if code and name and name != "-":
-                found[code] = name
-    return found
+    boards.sort(key=lambda item: (item.get("first_time") or "99:99", item["code"]))
+    return boards
 
 
-def fill_industry_names(stocks: list[dict]) -> list[dict]:
+def classify_first_boards(stocks: list[dict], phase: str, main_names: list[str]) -> dict:
+    """只排两刀：情绪整池，以及题材不在主线上。封板时间、开板次数、高位补涨不产生原因。"""
+    blocked = emotion_blocks_relay(phase)
+    kept = []
+    dropped = []
+    for stock in stocks:
+        on_line = theme_on_mainline(stock.get("theme") or "", main_names)
+        reasons = []
+        if blocked:
+            reasons.append("情绪不接力")
+        if on_line is False:
+            reasons.append("不在主线")
+        row = {**stock, "on_line": on_line, "reasons": reasons}
+        if reasons:
+            dropped.append(row)
+        else:
+            kept.append(row)
+    return {"blocked": blocked, "kept": kept, "dropped": dropped}
+
+
+def _format_yijiner_stock(stock: dict) -> str:
+    name = stock.get("name") or "—"
+    code = str(stock.get("code") or "").strip()
+    head = f"{name} {code}".strip()
+    bits = [head]
+    if stock.get("first_time"):
+        bits.append(f"{stock['first_time']}封")
+    else:
+        bits.append("首封未取到")
+    opens = stock.get("open_times")
+    if opens is None:
+        bits.append("开板未取到")
+    else:
+        bits.append(f"开板{int(opens)}次")
+    bits.append(f"封单{fmt_yuan(stock.get('fd_amount'))}")
+    reasons = [str(item) for item in (stock.get("reasons") or []) if item]
+    if reasons:
+        bits.append("、".join(reasons))
+    theme = str(stock.get("theme") or "").strip() or "题材未取到"
+    return " · ".join(bits) + f"（{theme}）"
+
+
+def _yijiner_group(title: str, stocks: list[dict], empty: str) -> list[str]:
+    lines = [f"### {title}（{len(stocks)}只）", ""]
     if not stocks:
-        return stocks
+        lines.extend([f"- {empty}", ""])
+        return lines
+    for stock in stocks:
+        lines.append(f"- {_format_yijiner_stock(stock)}")
+    lines.append("")
+    return lines
+
+
+def render_yijiner_section(
+    phase: str,
+    themes: list[dict],
+    stocks: list[dict] | None,
+    note: str = "",
+) -> list[str]:
+    names = []
+    for item in themes or []:
+        name = str((item or {}).get("name") or "").strip()
+        if name and name not in names:
+            names.append(name)
+    main_text = "、".join(names) if names else "未取到"
+    if not str(phase or "").strip():
+        emotion_text = "情绪阶段未取到，不按整池排除。"
+    elif emotion_blocks_relay(phase):
+        emotion_text = f"{phase}，整池不接力。"
+    else:
+        emotion_text = f"{phase}，情绪未挡住整池。"
+    lines = [
+        "## 一进二",
+        "",
+        YIJINER_SENTENCE,
+        "",
+        "池子是当日收盘涨停的首板，看下一交易日的一进二。主线取涨停家数最多的三个题材。封板很晚、开板次数多还没有门槛，高位补涨没有字段，这三条先不排股票。封单额只展示。",
+        "",
+        f"- 情绪：{emotion_text}",
+        f"- 主线：{main_text}",
+    ]
+    if note:
+        lines.append(f"- 取数：{note}")
+    lines.append("")
+    if stocks is None:
+        lines.extend(["### 留下（0只）", "", "- 无", "", "### 排掉（0只）", "", "- 无", ""])
+        return lines
+    grouped = classify_first_boards(stocks, phase, names)
+    lines.extend(_yijiner_group("留下", grouped["kept"], "无"))
+    lines.extend(_yijiner_group("排掉", grouped["dropped"], "无"))
+    return lines
+
+
+def _frame_records(frame) -> list[dict]:
+    if frame is None or not len(frame):
+        return []
+    return frame.to_dict("records")
+
+
+def fetch_theme_rows(pro, ymd: str) -> tuple[list[dict], str]:
+    """先用开盘啦题材。整表为空时改用同花顺涨停原因。"""
+    kpl_note = ""
     try:
-        names = fetch_industry_names([item.get("code") for item in stocks])
+        kpl_rows = _frame_records(pro.kpl_list(trade_date=ymd, tag="涨停", fields="ts_code,theme"))
     except Exception as exc:
-        log(f"行业全称获取失败：{exc}")
-        return stocks
-    return apply_industry_names(stocks, names)
+        kpl_rows = []
+        kpl_note = f"开盘啦题材没有取到。{exc}"
+    if any(normalize_theme(row.get("theme")) for row in kpl_rows):
+        return kpl_rows, ""
+    if not kpl_note:
+        kpl_note = "开盘啦题材没有返回"
+    try:
+        ths_rows = []
+        for row in _frame_records(
+            pro.limit_list_ths(trade_date=ymd, limit_type="涨停池", fields="ts_code,lu_desc")
+        ):
+            theme = normalize_theme(row.get("lu_desc"))
+            if theme:
+                ths_rows.append({"ts_code": row.get("ts_code"), "theme": theme})
+    except Exception as exc:
+        return [], f"{kpl_note}。同花顺涨停原因没有取到。{exc} 缺题材的股票不按主线排掉。"
+    if ths_rows:
+        return ths_rows, "题材取自同花顺涨停原因。"
+    return [], f"{kpl_note}。同花顺涨停原因没有返回。缺题材的股票不按主线排掉。"
+
+
+def fetch_first_boards(day: str) -> tuple[list[dict], str]:
+    """封板走 limit_list_d，题材先走开盘啦，没有再走同花顺涨停原因。不抓网页。"""
+    from market_radar import get_tushare_bundle
+
+    _ts, pro = get_tushare_bundle()
+    ymd = day.replace("-", "")
+    frame = pro.limit_list_d(
+        trade_date=ymd,
+        limit_type="U",
+        fields="ts_code,name,fd_amount,first_time,open_times,limit_times",
+    )
+    rows = _frame_records(frame)
+    theme_rows, theme_note = fetch_theme_rows(pro, ymd)
+    boards = first_boards_from_rows(rows, theme_rows)
+    notes = []
+    if not boards:
+        notes.append("当日没有收盘涨停的首板。")
+    if theme_note:
+        notes.append(theme_note)
+    if boards and any(not str(item.get("theme") or "").strip() for item in boards):
+        if "不按主线排掉" not in theme_note:
+            notes.append("缺题材的股票不按主线排掉。")
+    return boards, " ".join(notes)
 
 
 def _seam_sections(
@@ -1868,6 +2070,12 @@ def _seam_sections(
         )
     )
     sections.extend(render_promotion_section(levels))
+    try:
+        boards, board_note = fetch_first_boards(day)
+    except Exception as exc:
+        log(f"一进二封板获取失败：{exc}")
+        boards, board_note = [], f"封板字段没有取到。{exc}"
+    sections.extend(render_yijiner_section(phase, top_themes(review, 3), boards, board_note))
     sections.extend(
         render_seam_section(leader, prev_leader, phase, themes, fate, detail, vote2, vote3)
     )
@@ -2013,6 +2221,19 @@ def self_test() -> None:
     assert "002578" not in report
     assert "| 两市成交额 | 2.12万亿 |" in report
     assert "上证 +0.10%" in report
+    assert "连板网 lianban.net（含两市成交额）" in report
+    assert "指数、成交额、题材新闻与炸板池：东方财富" not in report
+    assert "题材新闻：东方财富" in report
+    market_html = (
+        '<script class="mk-data" type="application/json">'
+        '{"rows":[{"date":"2026-11-26","amt":13173.8},{"date":"2026-11-25","amt":1}]}'
+        "</script>"
+    )
+    parsed = market_from_rows(parse_market_rows(market_html), "2026-11-26")
+    assert parsed["indices"] == []
+    assert parsed["turnover"] == 13173.8 * 1e8
+    assert fmt_turnover_market(parsed["turnover"]) == "1.32万亿"
+    assert market_from_rows(parse_market_rows(market_html), "2026-11-20")["turnover"] is None
     assert "1. 光伏 — 光储产业链景气度边际回暖｜[董事长透露明年储能订单翻倍](https://finance.eastmoney.com/a/1.html)" in report
     assert "2. AI应用 — AI应用商业化｜[国产大模型商业化加速](https://finance.eastmoney.com/a/2.html)" in report
     assert "东方财富" in report
@@ -2100,10 +2321,6 @@ def self_test() -> None:
     assert "炸3次" in _format_zhaban(pool_rows[0])
     assert _format_zhaban(pool_rows[0]).endswith("（光伏设备）")
     assert "行业" not in _format_zhaban(pool_rows[0])
-    short_industry = [{"code": "603275", "name": "众辰科技", "time": "09:49", "blows": 2, "industry": "自动化设"}]
-    apply_industry_names(short_industry, {"603275": "自动化设备"})
-    assert short_industry[0]["industry"] == "自动化设备"
-    assert _format_zhaban(short_industry[0]).endswith("（自动化设备）")
     assert review_page_blocked("<script>window.FP_GATE=1</script>")
     leader = {"name": "闽发铝业", "code": "002578", "board": 6, "theme": "光伏支架"}
     held, detail = space_leader_fate(leader, rated["11-11"], [])
@@ -2140,6 +2357,73 @@ def self_test() -> None:
     assert stock_secid("600000") == "1.600000"
     assert stock_secid("002442") == "0.002442"
     assert stock_secid("920045") == "0.920045"
+    limit_rows = [
+        {
+            "ts_code": "002579.SZ",
+            "name": "中京电子",
+            "fd_amount": 204196495,
+            "first_time": "93624",
+            "open_times": 0,
+            "limit_times": 2,
+        },
+        {
+            "ts_code": "000593.SZ",
+            "name": "德龙汇能",
+            "fd_amount": 53552566,
+            "first_time": "130051",
+            "open_times": 6,
+            "limit_times": 1,
+        },
+        {
+            "ts_code": "600467.SH",
+            "name": "好当家",
+            "fd_amount": 32080476,
+            "first_time": "112646",
+            "open_times": 0,
+            "limit_times": 1,
+        },
+        {
+            "ts_code": "000001.SZ",
+            "name": "缺题材",
+            "fd_amount": 10000000,
+            "first_time": "093000",
+            "open_times": 1,
+            "limit_times": 1,
+        },
+    ]
+    theme_rows = [
+        {"ts_code": "000593.SZ", "theme": "天然气、并购重组"},
+        {"ts_code": "600467.SH", "theme": "水产品、农业"},
+    ]
+    boards = first_boards_from_rows(limit_rows, theme_rows)
+    assert [item["name"] for item in boards] == ["缺题材", "好当家", "德龙汇能"], boards
+    assert boards[2]["first_time"] == "13:00"
+    assert boards[2]["open_times"] == 6
+    assert "中京电子" not in [item["name"] for item in boards]
+    mains = ["芯片", "农业", "PCB概念"]
+    hot = classify_first_boards(boards, "升温期", mains)
+    assert [item["name"] for item in hot["kept"]] == ["缺题材", "好当家"]
+    assert hot["dropped"][0]["name"] == "德龙汇能"
+    assert hot["dropped"][0]["reasons"] == ["不在主线"]
+    assert "封板很晚" not in hot["dropped"][0]["reasons"]
+    cold = classify_first_boards(boards, "退潮期", mains)
+    assert cold["kept"] == []
+    assert cold["dropped"][1]["reasons"] == ["情绪不接力"]
+    assert "不在主线" not in cold["dropped"][1]["reasons"]
+    ice = classify_first_boards(boards, "冰点期", mains)
+    assert ice["kept"] == []
+    assert normalize_theme("华为昇腾+算力+机器人") == "华为昇腾、算力、机器人"
+    assert theme_on_mainline(normalize_theme("华为昇腾+算力+机器人"), ["机器人概念"]) is True
+    assert theme_on_mainline("PCB、端侧AI", ["PCB概念"]) is True
+    assert theme_on_mainline("", mains) is None
+    section = "\n".join(render_yijiner_section("退潮期", [{"name": "农业", "limit_up": 5}], boards, ""))
+    assert YIJINER_SENTENCE in section
+    assert "整池不接力" in section
+    assert "高位补涨没有字段" in section
+    assert "13:00封" in section
+    assert "开板6次" in section
+    assert "封单2.04亿" not in section
+    assert "封单5355万" in section
     import daily_brief_quant
 
     daily_brief_quant.self_test()

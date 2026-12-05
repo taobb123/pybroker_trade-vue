@@ -68,7 +68,7 @@ const DAILY_BRIEF_SECTIONS = [
 ] as const
 
 const LEADER_SECTION = '每日龙头切换'
-const MORE_SECTIONS = ['炸板名单', '晋级名单', '分歧转一致'] as const
+const MORE_SECTIONS = ['炸板名单', '晋级名单', '一进二', '分歧转一致'] as const
 
 export function isDailyBriefMarkdown(src: string): boolean {
   const text = String(src || '')

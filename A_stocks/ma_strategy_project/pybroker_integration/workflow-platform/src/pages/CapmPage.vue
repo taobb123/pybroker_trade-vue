@@ -57,6 +57,7 @@ const launchMessage = ref('')
 const launchError = ref('')
 const loadingLaunch = ref(false)
 const launchPasted = ref('')
+const launchUniverse = ref<'watch' | 'paste' | ''>('')
 const launchCopyFlash = ref('')
 let launchCopyTimer: ReturnType<typeof setTimeout> | undefined
 const laterLow = ref<LaterLowReport | null>(null)
@@ -64,6 +65,7 @@ const laterLowMessage = ref('')
 const laterLowError = ref('')
 const loadingLaterLow = ref(false)
 const laterLowPasted = ref('')
+const laterLowUniverse = ref<'watch' | 'paste' | ''>('')
 const laterLowCopyFlash = ref('')
 let laterLowCopyTimer: ReturnType<typeof setTimeout> | undefined
 const tip = ref<TipReport | null>(null)
@@ -502,12 +504,18 @@ async function loadDesk() {
   }
 }
 
-async function loadLaunch(refresh = false) {
-  loadingLaunch.value = true
+async function loadLaunch(next: 'watch' | 'paste') {
+  launchUniverse.value = next
+  launch.value = null
   launchError.value = ''
   launchMessage.value = ''
+  if (next === 'paste' && !launchPasted.value.trim()) {
+    launchMessage.value = '没有粘贴代码。'
+    return
+  }
+  loadingLaunch.value = true
   try {
-    const payload = await fetchCapmLaunch(launchPasted.value, refresh)
+    const payload = await fetchCapmLaunch(next === 'paste' ? launchPasted.value : '', next === 'paste', next)
     launch.value = payload.report
     if (payload.empty || !payload.report) launchMessage.value = payload.message || '没有可对照的股票。'
   } catch (err) {
@@ -517,12 +525,18 @@ async function loadLaunch(refresh = false) {
   }
 }
 
-async function loadLaterLow(refresh = false) {
-  loadingLaterLow.value = true
+async function loadLaterLow(next: 'watch' | 'paste') {
+  laterLowUniverse.value = next
+  laterLow.value = null
   laterLowError.value = ''
   laterLowMessage.value = ''
+  if (next === 'paste' && !laterLowPasted.value.trim()) {
+    laterLowMessage.value = '没有粘贴代码。'
+    return
+  }
+  loadingLaterLow.value = true
   try {
-    const payload = await fetchCapmLaterLow(laterLowPasted.value, refresh)
+    const payload = await fetchCapmLaterLow(next === 'paste' ? laterLowPasted.value : '', next === 'paste', next)
     laterLow.value = payload.report
     if (payload.empty || !payload.report) laterLowMessage.value = payload.message || '没有可计算的股票。'
   } catch (err) {
@@ -614,13 +628,6 @@ onUnmounted(() => {
   if (tipCopyTimer) clearTimeout(tipCopyTimer)
 })
 
-watch(tab, (value) => {
-  if (value === 'desk' && !launch.value && !loadingLaunch.value) void loadLaunch(false)
-  if (value === 'desk' && !laterLow.value && !loadingLaterLow.value) void loadLaterLow(false)
-  // Alpha 状态机和山尖都暂停：进入交易部门不再自动计算。
-  // 状态机与收敛速度同一次请求，只在卡片上点「重新计算」才跑。山尖只在「对照」时跑。
-})
-
 watch([tab, desk], async () => {
   await nextTick()
   if (tab.value === 'desk' && deskX.value) bindDeskBar()
@@ -649,7 +656,7 @@ watch(deskReasonOptions, (options) => {
         主力表演看该股票最近 10 个交易日的组合序列；走完之后的 3 个交易日收益写在同一列。
         全部震仓洗盘和全部释放套牢盘默认按最近一个已收盘交易日的收盘涨幅从高到低排。
         这一页只对照，不写入观察池，也不改仓位。
-        交易部门只记下价格确认后的买入，不算止盈止损。百亚启动段和山尖只做形态对照。稍后低点单独计算，不并入启动段。
+        交易部门只记下价格确认后的买入，不算止盈止损。百亚启动段和稍后低点要点按钮才计算，观察池和粘贴分开。山尖只做形态对照。稍后低点不并入启动段。
       </p>
     </div>
 
@@ -1072,11 +1079,14 @@ watch(deskReasonOptions, (options) => {
             <Textarea
               v-model="launchPasted"
               class="min-h-16 font-mono text-xs"
-              placeholder="粘贴 6 位代码，用逗号、空格或换行分隔。和观察池一起对照，最多 80 只。"
+              placeholder="粘贴 6 位代码，用逗号、空格或换行分隔。点「计算粘贴」只算这些代码，最多 80 只。"
             />
             <div class="flex flex-wrap gap-2">
-              <Button size="sm" :disabled="loadingLaunch" @click="loadLaunch(true)">
-                {{ loadingLaunch ? '对照中' : '对照' }}
+              <Button size="sm" :disabled="loadingLaunch" @click="loadLaunch('watch')">
+                {{ loadingLaunch && launchUniverse === 'watch' ? '计算中' : '计算观察池' }}
+              </Button>
+              <Button size="sm" variant="outline" :disabled="loadingLaunch" @click="loadLaunch('paste')">
+                {{ loadingLaunch && launchUniverse === 'paste' ? '计算中' : '计算粘贴' }}
               </Button>
               <Button size="sm" variant="outline" :disabled="!launch?.rows.length" @click="copyLaunchCodes">
                 {{ launchCopyFlash || `复制代码（${launch?.rows.length ?? 0}）` }}
@@ -1107,7 +1117,9 @@ watch(deskReasonOptions, (options) => {
                 </TableBody>
               </Table>
             </div>
-            <p v-else-if="launch" class="text-xs text-muted-foreground">观察池里没有和百亚启动段相近的股票。</p>
+            <p v-else-if="launch" class="text-xs text-muted-foreground">
+              {{ launchUniverse === 'paste' ? '粘贴里没有和百亚启动段相近的股票。' : '观察池里没有和百亚启动段相近的股票。' }}
+            </p>
             <p v-if="launch?.unrelatedPasted.length" class="text-xs text-muted-foreground">
               粘贴里没有相关性：{{ launch.unrelatedPasted.join('、') }}
             </p>
@@ -1133,11 +1145,14 @@ watch(deskReasonOptions, (options) => {
             <Textarea
               v-model="laterLowPasted"
               class="min-h-16 font-mono text-xs"
-              placeholder="粘贴 6 位代码，用逗号、空格或换行分隔。和观察池一起计算，最多 80 只。"
+              placeholder="粘贴 6 位代码，用逗号、空格或换行分隔。点「计算粘贴」只算这些代码，最多 80 只。"
             />
             <div class="flex flex-wrap gap-2">
-              <Button size="sm" :disabled="loadingLaterLow" @click="loadLaterLow(true)">
-                {{ loadingLaterLow ? '计算中' : '计算' }}
+              <Button size="sm" :disabled="loadingLaterLow" @click="loadLaterLow('watch')">
+                {{ loadingLaterLow && laterLowUniverse === 'watch' ? '计算中' : '计算观察池' }}
+              </Button>
+              <Button size="sm" variant="outline" :disabled="loadingLaterLow" @click="loadLaterLow('paste')">
+                {{ loadingLaterLow && laterLowUniverse === 'paste' ? '计算中' : '计算粘贴' }}
               </Button>
               <Button size="sm" variant="outline" :disabled="!laterLow?.rows.length" @click="copyLaterLowCodes">
                 {{ laterLowCopyFlash || `复制代码（${laterLow?.rows.length ?? 0}）` }}
@@ -1170,7 +1185,9 @@ watch(deskReasonOptions, (options) => {
                 </TableBody>
               </Table>
             </div>
-            <p v-else-if="laterLow" class="text-xs text-muted-foreground">观察池里没有贴近 20% 的股票。</p>
+            <p v-else-if="laterLow" class="text-xs text-muted-foreground">
+              {{ laterLowUniverse === 'paste' ? '粘贴里没有贴近 20% 的股票。' : '观察池里没有贴近 20% 的股票。' }}
+            </p>
             <p v-if="laterLow?.unrelatedPasted.length" class="text-xs text-muted-foreground">
               粘贴里没有贴近 20%：{{ laterLow.unrelatedPasted.join('、') }}
             </p>

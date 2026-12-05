@@ -188,42 +188,49 @@ def _cents_text(cents: int) -> str:
     return f'{sign}{amount // 100}.{amount % 100:02d}'
 
 
-def build_conditional_orders(final: pd.DataFrame) -> pd.DataFrame:
-    """由高低价表生成条件单。每只股票最多 4 行：
+def _offset_half_median(anchor_cents: int, median_cents: int, sign: int) -> int:
+    """anchor ± median/2，再四舍五入到分（半分进位远离 0）。"""
+    doubled = anchor_cents * 2 + sign * median_cents
+    if doubled % 2 == 0:
+        return doubled // 2
+    if doubled > 0:
+        return doubled // 2 + 1
+    return doubled // 2
 
-    定价条件单1（卖出）：成交价 = 昨日收盘价 + 价差，触发价留空；
-    定价条件单2（卖出）：成交价 = 昨日收盘价 + 预测高价日变动中位数，触发价留空；
-    反弹买入条件单1：触发价 = 买二，反弹 1% 后买入，成交价留空；
-    反弹买入条件单2：触发价 = 买三，反弹 1% 后买入，成交价留空。
-    价格保留到分。某一档所需价格缺失时跳过该行。
+
+def build_conditional_orders(final: pd.DataFrame) -> pd.DataFrame:
+    """由高低价表生成条件单。每只股票最多 4 行，都只填成交价，触发价留空：
+
+    定价条件单1（卖出）：成交价 = today_high − 预测高价日变动中位数 / 2；
+    定价条件单2（卖出）：成交价 = 条件单1 进位到分后的成交价 + 预测高价日变动中位数；
+    买入定价单1：成交价 = 买二 + 预测高价日变动中位数 / 2；
+    买入定价单2：成交价 = 买二 − 预测高价日变动中位数 / 2。
+    价格先算再四舍五入到分。某一档所需价格缺失时跳过该行。
     """
     rows: list[dict[str, str]] = []
     for _, row in final.iterrows():
         name = str(row.get('stock_name', '')).strip()
         if not name:
             continue
-        close = _price_cents(row.get('昨日收盘价'))
-        diff = _price_cents(row.get('high_low_diff'))
+        high = _price_cents(row.get('today_high'))
         median = _price_cents(row.get('预测高价日变动中位数'))
         buy2 = _price_cents(row.get('买二'))
-        buy3 = _price_cents(row.get('买三'))
 
-        def append(kind: str, execute: str, trigger: str, stock: str = name) -> None:
+        def append(kind: str, execute: str, stock: str = name) -> None:
             rows.append({
                 '股票名称': stock,
                 '条件类型': kind,
                 '成交价': execute,
-                '触发价': trigger,
+                '触发价': '',
             })
 
-        if close is not None and diff is not None:
-            append('定价条件单1', _cents_text(close + diff), '')
-        if close is not None and median is not None:
-            append('定价条件单2', _cents_text(close + median), '')
-        if buy2 is not None:
-            append('反弹买入条件单1', '', _cents_text(buy2))
-        if buy3 is not None:
-            append('反弹买入条件单2', '', _cents_text(buy3))
+        if high is not None and median is not None:
+            sell1 = _offset_half_median(high, median, -1)
+            append('定价条件单1', _cents_text(sell1))
+            append('定价条件单2', _cents_text(sell1 + median))
+        if buy2 is not None and median is not None:
+            append('买入定价单1', _cents_text(_offset_half_median(buy2, median, 1)))
+            append('买入定价单2', _cents_text(_offset_half_median(buy2, median, -1)))
     return pd.DataFrame(rows, columns=CONDITIONAL_ORDER_COLUMNS)
 
 
@@ -442,8 +449,9 @@ def main():
     orders_path = os.path.join(script_dir, CONDITIONAL_ORDERS_CSV)
     orders.to_csv(orders_path, index=False, encoding='utf-8-sig')
     kept = int(orders['股票名称'].nunique()) if not orders.empty else 0
-    priced = int(orders['条件类型'].isin(['定价条件单1', '定价条件单2']).sum()) if not orders.empty else 0
-    print(f"条件单已写入: {orders_path}（{len(orders)} 行，{kept} 只，定价卖出 {priced} 行）\n")
+    sell_n = int(orders['条件类型'].isin(['定价条件单1', '定价条件单2']).sum()) if not orders.empty else 0
+    buy_n = int(orders['条件类型'].isin(['买入定价单1', '买入定价单2']).sum()) if not orders.empty else 0
+    print(f"条件单已写入: {orders_path}（{len(orders)} 行，{kept} 只，卖出定价 {sell_n} 行，买入定价 {buy_n} 行）\n")
 
 
 if __name__ == '__main__':

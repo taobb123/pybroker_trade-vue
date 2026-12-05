@@ -23,6 +23,7 @@ class StockBody(BaseModel):
 
 class LaunchBody(BaseModel):
     symbols: str = Field(default="")
+    universe: str = Field(default="watch")
 
 
 @router.get("/sleeves")
@@ -36,25 +37,25 @@ def desk() -> dict:
 
 
 @router.get("/launch")
-def launch(symbols: str = Query(default="")) -> dict:
-    return launch_payload(symbols=symbols, fetch_missing=False)
+def launch(symbols: str = Query(default=""), universe: str = Query(default="watch")) -> dict:
+    return launch_payload(symbols=symbols, universe=universe, fetch_missing=False)
 
 
 @router.post("/launch")
 def launch_refresh(body: LaunchBody | None = None) -> dict:
     params = body or LaunchBody()
-    return launch_payload(symbols=params.symbols, fetch_missing=True)
+    return launch_payload(symbols=params.symbols, universe=params.universe, fetch_missing=True)
 
 
 @router.get("/later-low")
-def later_low(symbols: str = Query(default="")) -> dict:
-    return later_low_payload(symbols=symbols, fetch_missing=False)
+def later_low(symbols: str = Query(default=""), universe: str = Query(default="watch")) -> dict:
+    return later_low_payload(symbols=symbols, universe=universe, fetch_missing=False)
 
 
 @router.post("/later-low")
 def later_low_refresh(body: LaunchBody | None = None) -> dict:
     params = body or LaunchBody()
-    return later_low_payload(symbols=params.symbols, fetch_missing=True)
+    return later_low_payload(symbols=params.symbols, universe=params.universe, fetch_missing=True)
 
 
 @router.get("/tip")

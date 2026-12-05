@@ -1,10 +1,10 @@
 /**
- * 由当日高低价表推导条件单。每只股票最多 4 行，顺序固定：
- * 定价条件单1（卖出）：成交价 = 昨日收盘价 + 价差，触发价留空（与成交价相同，不单列）；
- * 定价条件单2（卖出）：成交价 = 昨日收盘价 + 预测高价日变动中位数，触发价留空；
- * 反弹买入条件单1：触发价 = 买二，反弹 1% 后买入，成交价留空；
- * 反弹买入条件单2：触发价 = 买三，反弹 1% 后买入，成交价留空。
- * 价格保留到分。某一档所需价格缺失时跳过该行。
+ * 由当日高低价表推导条件单。每只股票最多 4 行，都只填成交价，触发价留空：
+ * 定价条件单1（卖出）：成交价 = today_high − 预测高价日变动中位数 / 2；
+ * 定价条件单2（卖出）：成交价 = 条件单1 进位到分后的成交价 + 预测高价日变动中位数；
+ * 买入定价单1：成交价 = 买二 + 预测高价日变动中位数 / 2；
+ * 买入定价单2：成交价 = 买二 − 预测高价日变动中位数 / 2。
+ * 价格先算再四舍五入到分。某一档所需价格缺失时跳过该行。
  */
 
 export const CONDITIONAL_ORDER_HEADERS = ['股票名称', '条件类型', '成交价', '触发价'] as const
@@ -12,8 +12,8 @@ export const CONDITIONAL_ORDER_HEADERS = ['股票名称', '条件类型', '成�
 export type ConditionalOrderKind =
   | '定价条件单1'
   | '定价条件单2'
-  | '反弹买入条件单1'
-  | '反弹买入条件单2'
+  | '买入定价单1'
+  | '买入定价单2'
 
 export interface ConditionalOrderRow {
   股票名称: string
@@ -25,7 +25,9 @@ export interface ConditionalOrderRow {
 export interface ConditionalOrdersBuild {
   ready: boolean
   orders: ConditionalOrderRow[]
-  missingClose: boolean
+  missingMedian: boolean
+  missingHigh: boolean
+  missingBuy2: boolean
 }
 
 function normHeader(h: unknown): string {
@@ -55,49 +57,56 @@ function centsText(cents: number): string {
   return `${sign}${Math.floor(amount / 100)}.${String(amount % 100).padStart(2, '0')}`
 }
 
+/** anchor ± median/2，半分进一位（与 Python ROUND_HALF_UP 一致）。价格以分计。 */
+function offsetHalfMedian(anchorCents: number, medianCents: number, sign: 1 | -1): number {
+  const doubled = anchorCents * 2 + sign * medianCents
+  if (doubled % 2 === 0) return doubled / 2
+  const towardZero = Math.trunc(doubled / 2)
+  return doubled > 0 ? towardZero + 1 : towardZero - 1
+}
+
 export function buildConditionalOrders(
   headers: string[],
   rows: Array<Array<string | number | null | undefined>>,
 ): ConditionalOrdersBuild {
   const idx = {
     name: colIndex(headers, 'stock_name'),
-    close: colIndex(headers, '昨日收盘价'),
-    diff: colIndex(headers, 'high_low_diff'),
+    high: colIndex(headers, 'today_high'),
     median: colIndex(headers, '预测高价日变动中位数'),
     buy2: colIndex(headers, '买二'),
-    buy3: colIndex(headers, '买三'),
   }
   if (idx.name < 0) {
-    return { ready: false, orders: [], missingClose: false }
+    return { ready: false, orders: [], missingMedian: false, missingHigh: false, missingBuy2: false }
   }
 
   const orders: ConditionalOrderRow[] = []
-  const missingClose = idx.close < 0
+  const missingMedian = idx.median < 0
+  const missingHigh = idx.high < 0
+  const missingBuy2 = idx.buy2 < 0
 
   for (const row of rows) {
     const name = String(row[idx.name] ?? '').trim()
     if (!name) continue
-    const close = idx.close >= 0 ? centsOf(row[idx.close]) : null
-    const diff = idx.diff >= 0 ? centsOf(row[idx.diff]) : null
+    const high = idx.high >= 0 ? centsOf(row[idx.high]) : null
     const median = idx.median >= 0 ? centsOf(row[idx.median]) : null
     const buy2 = idx.buy2 >= 0 ? centsOf(row[idx.buy2]) : null
-    const buy3 = idx.buy3 >= 0 ? centsOf(row[idx.buy3]) : null
 
-    const push = (kind: ConditionalOrderKind, execute: string, trigger: string) => {
-      orders.push({ 股票名称: name, 条件类型: kind, 成交价: execute, 触发价: trigger })
+    const push = (kind: ConditionalOrderKind, execute: string) => {
+      orders.push({ 股票名称: name, 条件类型: kind, 成交价: execute, 触发价: '' })
     }
 
-    if (close != null && diff != null) {
-      push('定价条件单1', centsText(close + diff), '')
+    if (high != null && median != null) {
+      const sell1 = offsetHalfMedian(high, median, -1)
+      push('定价条件单1', centsText(sell1))
+      push('定价条件单2', centsText(sell1 + median))
     }
-    if (close != null && median != null) {
-      push('定价条件单2', centsText(close + median), '')
+    if (buy2 != null && median != null) {
+      push('买入定价单1', centsText(offsetHalfMedian(buy2, median, 1)))
+      push('买入定价单2', centsText(offsetHalfMedian(buy2, median, -1)))
     }
-    if (buy2 != null) push('反弹买入条件单1', '', centsText(buy2))
-    if (buy3 != null) push('反弹买入条件单2', '', centsText(buy3))
   }
 
-  return { ready: true, orders, missingClose }
+  return { ready: true, orders, missingMedian, missingHigh, missingBuy2 }
 }
 
 export function conditionalOrdersToCopyText(orders: ConditionalOrderRow[]): string {

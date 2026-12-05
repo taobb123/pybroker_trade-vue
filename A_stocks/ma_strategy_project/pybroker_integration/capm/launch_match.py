@@ -46,10 +46,13 @@ SCALES = {
 }
 PRICE_KEYS = ("c_ma20", "c_ma60", "ma_flat", "off_low", "pos120")
 
+_WATCH_ROSTER = "名单只含组合 1、2、3、4、5 观察表。只在本页对照，不写观察池，不记买入。"
+_PASTE_ROSTER = "名单只含粘贴代码。只在本页对照，不写观察池，不记买入。"
+
 NOTES = (
     "模板是百亚股份 2026-09-09 的放量阳线到 2026-09-11 的第三根阳线。",
     "四项是螺旋桨（低点逐级下移后再止住）、价格位置、放量倍数、从放量日数起的阳线根数。",
-    "名单是组合 1、2、3、4、5 观察表，再加上粘贴代码。只在本页对照，不写观察池，不记买入。",
+    _WATCH_ROSTER,
     "相似度是四项的几何平均。有一项差很多，就没有相关性，也不写理由。",
 )
 
@@ -61,39 +64,54 @@ def launch_payload(
     watch_paths=None,
     fetch_missing: bool = True,
     fetcher=None,
+    universe: str = "watch",
 ) -> dict:
+    universe = "paste" if universe == "paste" else "watch"
     cache = OHLC_CACHE if ohlc_path is None else ohlc_path
+    pasted: list[str] = []
+    truncated = False
+    if universe == "paste":
+        pasted, truncated = parse_symbols(symbols or "", PASTE_LIMIT)
+        if not pasted:
+            return {
+                "ok": True,
+                "empty": True,
+                "error": None,
+                "message": "没有粘贴代码。",
+                "report": None,
+            }
     try:
         watch = load_watch(watch_paths)
     except FileNotFoundError as exc:
-        return _empty(str(exc))
-    pasted, truncated = parse_symbols(symbols or "", PASTE_LIMIT)
+        if universe == "watch":
+            return _empty(str(exc))
+        watch = []
     names = {item["symbol"]: item["stock_name"] for item in watch}
     order: list[str] = []
     seen: set[str] = set()
-    for item in watch:
-        code = item["symbol"]
-        if code == TEMPLATE_SYMBOL or code in seen:
-            continue
-        seen.add(code)
-        order.append(code)
-    pasted_set = set()
-    for code in pasted:
-        if code == TEMPLATE_SYMBOL or code in seen:
-            if code != TEMPLATE_SYMBOL:
-                pasted_set.add(code)
-            continue
-        seen.add(code)
-        pasted_set.add(code)
-        order.append(code)
-        names.setdefault(code, "")
-    notes = list(NOTES)
+    pasted_set: set[str] = set()
+    if universe == "watch":
+        for item in watch:
+            code = item["symbol"]
+            if code == TEMPLATE_SYMBOL or code in seen:
+                continue
+            seen.add(code)
+            order.append(code)
+    else:
+        for code in pasted:
+            if code == TEMPLATE_SYMBOL or code in seen:
+                continue
+            seen.add(code)
+            pasted_set.add(code)
+            order.append(code)
+            names.setdefault(code, "")
+    notes = [_PASTE_ROSTER if item == _WATCH_ROSTER and universe == "paste" else item for item in NOTES]
     if truncated:
         notes.append(f"粘贴超过 {PASTE_LIMIT} 只，只取前 {PASTE_LIMIT} 只。")
     if TEMPLATE_SYMBOL in set(pasted):
         notes.append("百亚股份是模板，不参与对照。")
     bars = load_ohlc(set(order) | {TEMPLATE_SYMBOL}, cache_path=cache)
-    if fetch_missing and pasted_set:
+    if universe == "paste" and fetch_missing and pasted_set:
         need = _short_codes(bars, pasted_set)
         if need:
             pull = fetcher or fetch_act_bars
@@ -137,7 +155,7 @@ def launch_payload(
         "schema_version": SCHEMA_VERSION,
         "as_of": as_of,
         "template": template,
-        "watched": len(watch),
+        "watched": len(watch) if universe == "watch" else 0,
         "pasted": len(pasted_set),
         "related_count": len(related),
         "unrelated_count": len(unrelated),

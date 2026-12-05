@@ -550,14 +550,18 @@ function mapLaterLow(value: unknown): LaterLowReport | null {
   }
 }
 
-export async function fetchCapmLaterLow(symbols = '', refresh = false): Promise<LaterLowResponse> {
+export async function fetchCapmLaterLow(
+  symbols = '',
+  refresh = false,
+  universe: 'watch' | 'paste' = 'watch',
+): Promise<LaterLowResponse> {
   const response = refresh
     ? await fetch(apiUrl('/api/capm/later-low'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbols }),
+        body: JSON.stringify({ symbols, universe }),
       })
-    : await fetch(apiUrl(`/api/capm/later-low?${new URLSearchParams({ symbols }).toString()}`))
+    : await fetch(apiUrl(`/api/capm/later-low?${new URLSearchParams({ symbols, universe }).toString()}`))
   if (!response.ok) throw new Error(`读取稍后低点失败 (${response.status})`)
   const raw = (await response.json()) as Raw
   return {
@@ -588,14 +592,18 @@ export async function fetchCapmTip(symbols = '', refresh = false): Promise<TipRe
   }
 }
 
-export async function fetchCapmLaunch(symbols = '', refresh = false): Promise<LaunchResponse> {
+export async function fetchCapmLaunch(
+  symbols = '',
+  refresh = false,
+  universe: 'watch' | 'paste' = 'watch',
+): Promise<LaunchResponse> {
   const response = refresh
     ? await fetch(apiUrl('/api/capm/launch'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbols }),
+        body: JSON.stringify({ symbols, universe }),
       })
-    : await fetch(apiUrl(`/api/capm/launch?${new URLSearchParams({ symbols }).toString()}`))
+    : await fetch(apiUrl(`/api/capm/launch?${new URLSearchParams({ symbols, universe }).toString()}`))
   if (!response.ok) throw new Error(`读取百亚启动段失败 (${response.status})`)
   const raw = (await response.json()) as Raw
   return {
