@@ -617,7 +617,6 @@ async function copyLaunchCodes() {
 
 onMounted(() => {
   void loadSleeves()
-  void loadStocks('vp6')
 })
 
 onUnmounted(() => {
@@ -656,7 +655,7 @@ watch(deskReasonOptions, (options) => {
         主力表演看该股票最近 10 个交易日的组合序列；走完之后的 3 个交易日收益写在同一列。
         全部震仓洗盘和全部释放套牢盘默认按最近一个已收盘交易日的收盘涨幅从高到低排。
         这一页只对照，不写入观察池，也不改仓位。
-        交易部门只记下价格确认后的买入，不算止盈止损。百亚启动段和稍后低点要点按钮才计算，观察池和粘贴分开。山尖只做形态对照。稍后低点不并入启动段。
+        交易部门只记下价格确认后的买入，不算止盈止损。个股贝塔进入本页不自动计算，点「计算 2+4 与 1+3+5」或「计算粘贴代码」才开始。百亚启动段和稍后低点要点按钮才计算，观察池和粘贴分开。山尖只做形态对照。稍后低点不并入启动段。
       </p>
     </div>
 
@@ -782,6 +781,9 @@ watch(deskReasonOptions, (options) => {
               class="min-h-20 font-mono text-xs"
               placeholder="粘贴 6 位代码，用逗号、空格或换行分隔。最多 80 只。"
             />
+            <p v-if="!stocks && !loadingStocks && !stockError && !stockMessage" class="text-xs text-muted-foreground">
+              尚未计算。点「计算 2+4 与 1+3+5」或「计算粘贴代码」后才开始。
+            </p>
             <div v-if="stocks" class="grid gap-2 sm:grid-cols-2">
               <button
                 v-for="card in quadrantCards"
