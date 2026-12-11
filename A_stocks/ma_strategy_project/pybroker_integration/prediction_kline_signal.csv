@@ -1,2 +1,2 @@
 ﻿stock_name,t1_pred_direction_label,predicted_direction_label,anchor_t,t1_date,compare_dates,real_sequence,pred_sequence,same_count,diff_count,regime_label,predicted_direction,t1_pred_direction,regime,symbol
-新奥股份,红柱,涨,2026-12-07,2026-12-08,2026-12-03|2026-12-04|2026-12-07,绿绿,红绿红,1,2,后续相同概率偏高,up,red,same_bias,600803
+巴比食品,红柱,涨,2026-12-10,2026-12-11,2026-12-08|2026-12-09|2026-12-10,绿绿红,红绿绿,1,2,后续相同概率偏高,up,red,same_bias,605338
