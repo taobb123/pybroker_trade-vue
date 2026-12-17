@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+app/t_stop/*.csv
+app/t_stop/*.json
+app/t_stop/capm/
+app/brief/reports/
+app/pybroker_integration/*.csv
+app/pybroker_integration/*.tmp
+app/capm/cache/
+data/

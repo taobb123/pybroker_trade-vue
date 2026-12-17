@@ -1,0 +1,28 @@
+手机包文件来源（相对 pybroker_integration）
+清洗工具是 Python 移植，见 clean/codes.py，对齐 workflow-platform/src/api/filterStockCodes.ts
+
+## 清洗工具
+clean/codes.py  （由 filterStockCodes.ts 移植，手机不跑前端）
+
+## 做T止盈止损
+compute_today_prices.py  ->  app/t_stop/compute_today_prices.py
+prediction_kline_chart.py  ->  app/t_stop/prediction_kline_chart.py
+prediction_kline_signal.py  ->  app/t_stop/prediction_kline_signal.py
+stock_names.py  ->  app/t_stop/stock_names.py
+train_model_symbols.py  ->  app/t_stop/train_model_symbols.py
+
+## 交易日复盘简报
+lianban_daily_brief.py  ->  app/brief/lianban_daily_brief.py
+daily_brief_quant.py  ->  app/brief/daily_brief_quant.py
+
+## 交易部门稍后低点
+capm/later_low.py  ->  app/capm/later_low.py
+capm/launch_match.py  ->  app/capm/launch_match.py
+capm/sources.py  ->  app/capm/sources.py
+capm/__init__.py  ->  app/capm/__init__.py
+
+## 按成长因子排序
+factor_growthT_indicator.py  ->  app/pybroker_integration/factor_growthT_indicator.py
+steady_quality_financial.py  ->  app/pybroker_integration/steady_quality_financial.py
+mx_self_select.py  ->  app/pybroker_integration/mx_self_select.py
+
