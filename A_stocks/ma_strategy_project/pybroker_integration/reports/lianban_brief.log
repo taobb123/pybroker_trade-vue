@@ -325,3 +325,44 @@
 2026-12-17 18:35:55 量化复盘更新特征 3 日
 2026-12-17 18:36:10 次日开盘修订失败：请求失败 https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.600719&klt=101&fqt=1&end=20261217&lmt=5&fields1=f1&fields2=f51%2Cf52%2Cf53: curl: (56) schannel: server closed abruptly (missing close_notify)
 2026-12-17 18:36:10 已写入 C:\Users\111\Desktop\PybtradeVue\pybroker_trade-vue\A_stocks\ma_strategy_project\pybroker_integration\reports\2026-12-17.md
+2026-12-18 18:35:37 连板网市场观察没有上证、深证、创业板、科创50、上证50、北证50涨跌，指数行留空
+2026-12-18 18:36:12 量化复盘补齐日线 1/1 2026-12-18
+2026-12-18 18:36:16 申万一级 31 个，代码样例 801010.SI、801030.SI、801040.SI
+2026-12-18 18:36:37 申万一级 31 个有收盘，31 个最后一根落在 2026-12-18。可算 5 日 31 个，20 日 31 个，60 日 31 个
+2026-12-18 18:36:39 量化复盘更新特征 3 日
+2026-12-18 18:37:01 次日开盘修订失败：请求失败 https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.600376&klt=101&fqt=1&end=20261218&lmt=5&fields1=f1&fields2=f51%2Cf52%2Cf53: curl: (56) schannel: server closed abruptly (missing close_notify)
+2026-12-18 18:37:01 已写入 C:\Users\111\Desktop\PybtradeVue\pybroker_trade-vue\A_stocks\ma_strategy_project\pybroker_integration\reports\2026-12-18.md
+2026-12-19 18:35:21 2026-12-19 不是上交所交易日，本次结束
+2026-12-21 18:35:16 连板网市场观察没有上证、深证、创业板、科创50、上证50、北证50涨跌，指数行留空
+2026-12-21 18:35:35 量化复盘补齐日线 1/1 2026-12-21
+2026-12-21 18:35:38 申万一级 31 个，代码样例 801010.SI、801030.SI、801040.SI
+2026-12-21 18:35:54 申万一级 31 个有收盘，31 个最后一根落在 2026-12-21。可算 5 日 31 个，20 日 31 个，60 日 31 个
+2026-12-21 18:35:55 量化复盘更新特征 3 日
+2026-12-21 18:36:11 次日开盘修订失败：请求失败 https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.600376&klt=101&fqt=1&end=20261221&lmt=5&fields1=f1&fields2=f51%2Cf52%2Cf53: curl: (56) schannel: server closed abruptly (missing close_notify)
+2026-12-21 18:36:11 已写入 C:\Users\111\Desktop\PybtradeVue\pybroker_trade-vue\A_stocks\ma_strategy_project\pybroker_integration\reports\2026-12-21.md
+2026-12-21 20:43:11 连板网市场观察没有上证、深证、创业板、科创50、上证50、北证50涨跌，指数行留空
+2026-12-21 20:43:34 申万一级 31 个，代码样例 801010.SI、801030.SI、801040.SI
+2026-12-21 20:43:49 申万一级 31 个有收盘，31 个最后一根落在 2026-12-21。可算 5 日 31 个，20 日 31 个，60 日 31 个
+2026-12-21 20:43:50 量化复盘更新特征 3 日
+2026-12-21 20:44:05 次日开盘修订失败：请求失败 https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.600376&klt=101&fqt=1&end=20261221&lmt=5&fields1=f1&fields2=f51%2Cf52%2Cf53: curl: (56) schannel: server closed abruptly (missing close_notify)
+2026-12-21 20:44:05 已写入 C:\Users\111\Desktop\PybtradeVue\pybroker_trade-vue\A_stocks\ma_strategy_project\pybroker_integration\reports\2026-12-21.md
+2026-12-25 13:42:06 生成失败：{'content': [{'type': 'text', 'text': '{"error": "2026-12-25 无龙虎榜数据(非交易日或尚未定版, 收盘后更新)。"}'}], 'isError': True}
+2026-12-25 14:00:50 连板网市场观察没有上证、深证、创业板、科创50、上证50、北证50涨跌，指数行留空
+2026-12-25 14:00:56 量化复盘补齐日线 1/3 2026-12-22
+2026-12-25 14:00:57 量化复盘补齐日线 3/3 2026-12-24
+2026-12-25 14:00:59 申万一级 31 个，代码样例 801010.SI、801030.SI、801040.SI
+2026-12-25 14:01:16 申万一级 31 个有收盘，31 个最后一根落在 2026-12-24。可算 5 日 31 个，20 日 31 个，60 日 31 个
+2026-12-25 14:01:17 量化复盘更新特征 3 日
+2026-12-25 14:01:17 已写入 E:\Codeing\PybtradeVue\pybroker_trade-vue\A_stocks\ma_strategy_project\pybroker_integration\reports\2026-12-24.md
+2026-12-25 14:04:40 连板网市场观察没有上证、深证、创业板、科创50、上证50、北证50涨跌，指数行留空
+2026-12-25 14:04:48 申万一级 31 个，代码样例 801010.SI、801030.SI、801040.SI
+2026-12-25 14:05:04 申万一级 31 个有收盘，31 个最后一根落在 2026-12-22。可算 5 日 31 个，20 日 31 个，60 日 31 个
+2026-12-25 14:05:04 量化复盘更新特征 3 日
+2026-12-25 14:05:06 2026-12-21.md 次日开盘低开，已改第一票
+2026-12-25 14:05:06 已写入 E:\Codeing\PybtradeVue\pybroker_trade-vue\A_stocks\ma_strategy_project\pybroker_integration\reports\2026-12-22.md
+2026-12-25 14:05:10 连板网市场观察没有上证、深证、创业板、科创50、上证50、北证50涨跌，指数行留空
+2026-12-25 14:05:18 申万一级 31 个，代码样例 801010.SI、801030.SI、801040.SI
+2026-12-25 14:05:34 申万一级 31 个有收盘，31 个最后一根落在 2026-12-23。可算 5 日 31 个，20 日 31 个，60 日 31 个
+2026-12-25 14:05:34 量化复盘更新特征 3 日
+2026-12-25 14:05:35 2026-12-22.md 缺少检验对象代码，次日开盘不改第一票
+2026-12-25 14:05:35 已写入 E:\Codeing\PybtradeVue\pybroker_trade-vue\A_stocks\ma_strategy_project\pybroker_integration\reports\2026-12-23.md

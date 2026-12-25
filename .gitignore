@@ -1,0 +1,11 @@
+# Python 虚拟环境：只在本机使用，不纳入版本跟踪
+.venv/
+venv/
+venv*/
+env/
+ENV/
+
+# Python 运行缓存
+__pycache__/
+*.py[cod]
+*$py.class
