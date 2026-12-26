@@ -4,7 +4,16 @@ param([switch]$Retry)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$python = 'C:\Users\ThinkPad\AppData\Local\Programs\Python\Python312\python.exe'
+$pythonCandidates = @(
+    (Join-Path $root '.venv\Scripts\python.exe'),
+    (Join-Path $env:LocalAppData 'Programs\Python\Python312\python.exe'),
+    'C:\Program Files\Python312\python.exe'
+)
+$python = $pythonCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $python) {
+    $cmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source -notmatch 'WindowsApps') { $python = $cmd.Source }
+}
 $statusDir = Join-Path $root '.cache\daily_brief'
 $statusPath = Join-Path $statusDir 'scheduler_status.json'
 $logPath = Join-Path $root 'reports\lianban_brief_scheduler.log'

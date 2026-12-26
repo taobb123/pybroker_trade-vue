@@ -4,7 +4,9 @@ cd /d "%~dp0"
 
 title workflow_server :8765
 
-where python >nul 2>&1
+set "PY=python"
+if exist "%~dp0.venv\Scripts\python.exe" set "PY=%~dp0.venv\Scripts\python.exe"
+"%PY%" -c "import sys" >nul 2>&1
 if errorlevel 1 (
   echo [ERROR] python not found. Install Python and add it to PATH.
   pause
@@ -20,7 +22,7 @@ echo   http://127.0.0.1:8765/
 echo Close this window to stop the backend.
 echo.
 
-python -m uvicorn workflow_server:app --host 127.0.0.1 --port 8765
+"%PY%" -m uvicorn workflow_server:app --host 127.0.0.1 --port 8765
 set EXITCODE=%ERRORLEVEL%
 if not "%EXITCODE%"=="0" (
   echo.

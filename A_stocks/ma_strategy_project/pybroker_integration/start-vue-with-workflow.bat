@@ -11,7 +11,9 @@ echo  2^) Vue frontend     :5173
 echo ========================================
 echo.
 
-where python >nul 2>&1
+set "PY=python"
+if exist "%~dp0.venv\Scripts\python.exe" set "PY=%~dp0.venv\Scripts\python.exe"
+"%PY%" -c "import sys" >nul 2>&1
 if errorlevel 1 (
   echo [ERROR] python not found. Install Python and add it to PATH.
   pause

@@ -1,0 +1,22 @@
+{
+  "capturedAt": "2026-12-26",
+  "os": "Windows 10",
+  "python": "3.12.10",
+  "node": "22.24.0",
+  "npm": "10.9.9",
+  "git": "2.56.1",
+  "libPybroker": "1.2.14",
+  "pythonLock": "runtime/requirements-lock.txt",
+  "frontendLock": "A_stocks/ma_strategy_project/pybroker_integration/workflow-platform/package-lock.json",
+  "console": {
+    "frontend": "http://127.0.0.1:5173/",
+    "backend": "http://127.0.0.1:8765/",
+    "launcher": "A_stocks/ma_strategy_project/pybroker_integration/启动流控制台.bat"
+  },
+  "schedule": {
+    "brief": "18:50",
+    "retry": "19:30",
+    "tasks": ["复盘简报1850", "复盘简报1930重试"]
+  },
+  "notRequiredForLocalConsole": ["MySQL", "TA-Lib"]
+}
