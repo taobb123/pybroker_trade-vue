@@ -1381,6 +1381,7 @@ def render_report(
     prev_ladder: list[dict] | None = None,
     seam_sections: list[str] | None = None,
     quant_text: str | None = None,
+    labels: dict | None = None,
 ) -> str:
     kpi = review.get("kpi") or {}
     prev_kpi = (prev_review or {}).get("kpi") or {}
@@ -1390,6 +1391,11 @@ def render_report(
         lines.extend([alert, ""])
     lines.append(f"# {day} A股复盘简报")
     lines.append("")
+    if labels is not None:
+        from daily_brief_quant import format_label_banner
+
+        lines.append(format_label_banner(labels))
+        lines.append("")
     status = review.get("status_label") or review.get("status") or ""
     phase = kpi.get("emotion_phase") or ""
     if status or phase:
@@ -1583,12 +1589,12 @@ def _quant_section(
     review: dict,
     prev_day: str | None,
     calendar_note: str,
-) -> str:
+) -> tuple[str, dict]:
     """量化段落失败时仍保留七个标题，并写明无法计算，不中断连板简报。"""
     try:
-        from daily_brief_quant import render_quant_report
+        from daily_brief_quant import render_quant_bundle
 
-        return render_quant_report(
+        return render_quant_bundle(
             day,
             promotion_levels=promotion_levels(today_board, prev_board),
             lianban_phase=str((review.get("kpi") or {}).get("emotion_phase") or ""),
@@ -1601,14 +1607,13 @@ def _quant_section(
         log(f"量化复盘失败：{exc}")
         from daily_brief_quant import failure_ctx, render_markdown
 
-        return render_markdown(
-            failure_ctx(
-                day,
-                str(exc),
-                str((review.get("kpi") or {}).get("emotion_phase") or ""),
-                calendar_note,
-            )
+        ctx = failure_ctx(
+            day,
+            str(exc),
+            str((review.get("kpi") or {}).get("emotion_phase") or ""),
+            calendar_note,
         )
+        return render_markdown(ctx), ctx.get("labels") or {}
 
 
 def build(day: str, dates: list[str], token: str, calendar_note: str = "") -> Path:
@@ -1665,7 +1670,7 @@ def build(day: str, dates: list[str], token: str, calendar_note: str = "") -> Pa
     except Exception as exc:
         log(f"题材新闻获取失败：{exc}")
         logics = [{"name": item.get("name") or "—", "title": ""} for item in top_themes(review, 3)]
-    quant_text = _quant_section(day, today_board, prev_board if prev_day else [], review, prev_day, calendar_note)
+    quant_text, labels = _quant_section(day, today_board, prev_board if prev_day else [], review, prev_day, calendar_note)
     text = render_report(
         day,
         review,
@@ -1680,6 +1685,7 @@ def build(day: str, dates: list[str], token: str, calendar_note: str = "") -> Pa
         leader_prev,
         seam_sections,
         quant_text,
+        labels,
     )
     REPORTS.mkdir(parents=True, exist_ok=True)
     path = REPORTS / f"{day}.md"
@@ -2210,8 +2216,19 @@ def self_test() -> None:
         rows,
         prev_rows,
         quant_text="## 柏拉爱空\n\n口径\n",
+        labels={
+            "continue": [],
+            "rotation": False,
+            "rotation_overlap": 1,
+            "rotation_names": ["石油石化"],
+            "ebb": [],
+            "new": ["国防军工"],
+        },
     )
     assert "| 炸板 | 48 |" in report
+    banner = "标签：**延续** 无｜**轮动** 否，5 日与 20 日领涨重合 1 个（石油石化）｜**退潮** 无｜**新方向** 国防军工"
+    assert banner in report
+    assert report.index("# 2026-11-05 A股复盘简报") < report.index(banner) < report.index("## 行情 KPI")
     assert "## 柏拉爱空" in report
     assert report.index("## 柏拉爱空") < report.index("数据来源")
     assert "Tushare Pro" in report

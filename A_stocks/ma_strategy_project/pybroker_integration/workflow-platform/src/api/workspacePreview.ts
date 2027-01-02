@@ -265,6 +265,54 @@ function emphasizeLeader(body: string): string {
   return body.replace(/<ul>[\s\S]*?<\/ul>/, `<div class="brief-leader-row">${tiles.join('')}</div>`)
 }
 
+function briefLabelChips(items: { name: string; value: string }[]): string {
+  return items
+    .map((item) => {
+      const name = item.name.replace(/<[^>]+>/g, '').trim()
+      const value = item.value.replace(/<[^>]+>/g, '').trim()
+      const ebb = name === '退潮' && value !== '' && value !== '无' && value !== '无法计算'
+      return `<span class="brief-label-chip${ebb ? ' brief-label-ebb' : ''}"><b>${item.name}</b><span>${item.value}</span></span>`
+    })
+    .join('')
+}
+
+function labelsFromBanner(head: string): { head: string; chips: string } | null {
+  const match = head.match(/<p>标签：([\s\S]*?)<\/p>/)
+  if (!match) return null
+  const items: { name: string; value: string }[] = []
+  for (const part of String(match[1] ?? '').split('｜')) {
+    const named = part.trim().match(/^<strong>([\s\S]*?)<\/strong>\s*([\s\S]*)$/)
+    if (!named) continue
+    items.push({ name: named[1] ?? '', value: (named[2] ?? '').trim() })
+  }
+  if (!items.length) return null
+  return { head: head.replace(match[0], ''), chips: briefLabelChips(items) }
+}
+
+function labelsFromTable(html: string): string {
+  const table = html.match(
+    /<table>\s*<thead>\s*<tr>\s*<th>标签<\/th>\s*<th>结果<\/th>\s*<\/tr>\s*<\/thead>\s*<tbody>([\s\S]*?)<\/tbody>\s*<\/table>/,
+  )
+  if (!table?.[1]) return ''
+  const items: { name: string; value: string }[] = []
+  const rowRe = /<tr>\s*<td>([\s\S]*?)<\/td>\s*<td>([\s\S]*?)<\/td>\s*<\/tr>/g
+  let row: RegExpExecArray | null
+  while ((row = rowRe.exec(table[1]))) {
+    items.push({ name: row[1] ?? '', value: row[2] ?? '' })
+  }
+  return items.length ? briefLabelChips(items) : ''
+}
+
+function placeBriefLabels(head: string, chips: string): string {
+  if (!chips) return head
+  const labels = `<div class="brief-labels">${chips}</div>`
+  if (!head.includes('<h1>')) return `${head}${labels}`
+  return head.replace(
+    /<h1>([\s\S]*?)<\/h1>/,
+    `<div class="brief-title-row"><h1>$1</h1>${labels}</div>`,
+  )
+}
+
 function peelBriefFoot(body: string): { body: string; foot: string[] } {
   const chunks = body.split(/(?=<p>)/)
   const bodyChunks: string[] = []
@@ -320,7 +368,10 @@ export function layoutDailyBriefHtml(html: string): string {
     return panel(section.title, emphasizeLadder(section.body), ' brief-ladder')
   }).join('')
   const moreHtml = more ? `<div class="brief-more">${more}</div>` : ''
-  return `<div class="brief-board"><div class="brief-head">${parts[0] ?? ''}</div>${panel(kpi.title, emphasizeKpi(kpi.body), ' brief-kpis')}${leaderHtml}<div class="brief-split">${panel(ladder.title, emphasizeLadder(ladder.body), ' brief-ladder')}<div class="brief-side">${panel(themes.title, emphasizeThemes(themes.body))}${panel(lhb.title, lhb.body, ' brief-lhb-panel')}</div></div>${moreHtml}<div class="brief-foot">${peeled.foot.join('')}${extra}</div></div>`
+  const banner = labelsFromBanner(parts[0] ?? '')
+  const head = banner?.head ?? (parts[0] ?? '')
+  const chips = banner?.chips || labelsFromTable(html)
+  return `<div class="brief-board"><div class="brief-head">${placeBriefLabels(head, chips)}</div>${panel(kpi.title, emphasizeKpi(kpi.body), ' brief-kpis')}${leaderHtml}<div class="brief-split">${panel(ladder.title, emphasizeLadder(ladder.body), ' brief-ladder')}<div class="brief-side">${panel(themes.title, emphasizeThemes(themes.body))}${panel(lhb.title, lhb.body, ' brief-lhb-panel')}</div></div>${moreHtml}<div class="brief-foot">${peeled.foot.join('')}${extra}</div></div>`
 }
 
 /** 轻量 Markdown → HTML（与 stock_pool_workflow.html 对齐，先转义再内联） */

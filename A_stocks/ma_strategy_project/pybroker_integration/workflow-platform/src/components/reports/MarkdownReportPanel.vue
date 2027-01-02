@@ -152,6 +152,52 @@ watch(
   margin: 0;
   font-size: 1.3rem;
 }
+.md-report :deep(.brief-title-row) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem 1.25rem;
+  min-width: 0;
+}
+.md-report :deep(.brief-title-row h1) {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.md-report :deep(.brief-labels) {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 72%;
+}
+.md-report :deep(.brief-label-chip) {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.32rem 0.6rem;
+  border: 1px solid color-mix(in oklch, var(--foreground) 22%, var(--border));
+  border-radius: 0.55rem;
+  background: color-mix(in oklch, var(--muted) 62%, transparent);
+  color: var(--foreground);
+  font-size: 0.88rem;
+  line-height: 1.35;
+  white-space: normal;
+}
+.md-report :deep(.brief-label-chip b) {
+  flex: none;
+  font-weight: 700;
+}
+.md-report :deep(.brief-label-chip span) {
+  min-width: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.md-report :deep(.brief-label-ebb span) {
+  color: oklch(0.5 0.18 28);
+}
 .md-report :deep(.brief-head p) {
   margin: 0.2rem 0 0;
   color: var(--muted-foreground);
@@ -410,6 +456,14 @@ watch(
   margin: 0.15rem 0 0;
 }
 @media (max-width: 860px) {
+  .md-report :deep(.brief-title-row) {
+    flex-direction: column;
+  }
+  .md-report :deep(.brief-labels) {
+    flex-basis: auto;
+    justify-content: flex-start;
+    max-width: none;
+  }
   .md-report :deep(.brief-kpi-row) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

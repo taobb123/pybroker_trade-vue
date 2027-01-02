@@ -1215,6 +1215,47 @@
       margin: 0;
       font-size: 1.3rem;
     }
+    .preview-md-wrap .brief-title-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.85rem 1.25rem;
+      min-width: 0;
+    }
+    .preview-md-wrap .brief-title-row h1 {
+      flex: 0 0 auto;
+      min-width: 0;
+    }
+    .preview-md-wrap .brief-labels {
+      display: flex;
+      flex: 1 1 0;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0.4rem;
+      min-width: 0;
+      max-width: 72%;
+    }
+    .preview-md-wrap .brief-label-chip {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.35rem;
+      max-width: 100%;
+      padding: 0.32rem 0.6rem;
+      border: 1px solid var(--border);
+      border-radius: 0.55rem;
+      background: var(--code-bg);
+      color: var(--text-title);
+      font-size: 0.88rem;
+      line-height: 1.35;
+      white-space: normal;
+    }
+    .preview-md-wrap .brief-label-chip b { flex: none; font-weight: 700; }
+    .preview-md-wrap .brief-label-chip span {
+      min-width: 0;
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+    .preview-md-wrap .brief-label-ebb span { color: #c2410c; }
     .preview-md-wrap .brief-head p {
       margin: 0.2rem 0 0;
       color: var(--muted);
@@ -1378,6 +1419,12 @@
     }
     .preview-md-wrap .brief-foot p { margin: 0.15rem 0 0; }
     @media (max-width: 860px) {
+      .preview-md-wrap .brief-title-row { flex-direction: column; }
+      .preview-md-wrap .brief-labels {
+        flex-basis: auto;
+        justify-content: flex-start;
+        max-width: none;
+      }
       .preview-md-wrap .brief-kpi-row,
       .preview-md-wrap .brief-split { grid-template-columns: 1fr; }
     }
@@ -3563,6 +3610,47 @@
         return body;
       }
 
+      function briefLabelChips(items) {
+        return items.map(function (item) {
+          var name = String(item.name || "").replace(/<[^>]+>/g, "").trim();
+          var value = String(item.value || "").replace(/<[^>]+>/g, "").trim();
+          var ebb = name === "退潮" && value && value !== "无" && value !== "无法计算";
+          return '<span class="brief-label-chip' + (ebb ? " brief-label-ebb" : "") + '"><b>' + item.name + "</b><span>" + item.value + "</span></span>";
+        }).join("");
+      }
+
+      function labelsFromBanner(head) {
+        var match = String(head || "").match(/<p>标签：([\s\S]*?)<\/p>/);
+        if (!match) return null;
+        var items = [];
+        String(match[1] || "").split("｜").forEach(function (part) {
+          var named = part.trim().match(/^<strong>([\s\S]*?)<\/strong>\s*([\s\S]*)$/);
+          if (!named) return;
+          items.push({ name: named[1] || "", value: String(named[2] || "").trim() });
+        });
+        if (!items.length) return null;
+        return { head: String(head).replace(match[0], ""), chips: briefLabelChips(items) };
+      }
+
+      function labelsFromTable(html) {
+        var table = String(html || "").match(/<table>\s*<thead>\s*<tr>\s*<th>标签<\/th>\s*<th>结果<\/th>\s*<\/tr>\s*<\/thead>\s*<tbody>([\s\S]*?)<\/tbody>\s*<\/table>/);
+        if (!table || !table[1]) return "";
+        var items = [];
+        var rowRe = /<tr>\s*<td>([\s\S]*?)<\/td>\s*<td>([\s\S]*?)<\/td>\s*<\/tr>/g;
+        var row;
+        while ((row = rowRe.exec(table[1]))) {
+          items.push({ name: row[1] || "", value: row[2] || "" });
+        }
+        return items.length ? briefLabelChips(items) : "";
+      }
+
+      function placeBriefLabels(head, chips) {
+        if (!chips) return head;
+        var labels = '<div class="brief-labels">' + chips + "</div>";
+        if (String(head).indexOf("<h1>") < 0) return String(head) + labels;
+        return String(head).replace(/<h1>([\s\S]*?)<\/h1>/, '<div class="brief-title-row"><h1>$1</h1>' + labels + "</div>");
+      }
+
       function layoutDailyBriefHtml(html) {
         if (String(html).indexOf("A股复盘简报") < 0) return html;
         var parts = String(html).split("<h2>");
@@ -3597,9 +3685,12 @@
         for (var e = 4; e < sections.length; e++) {
           extra += "<h2>" + sections[e].title + "</h2>" + sections[e].body;
         }
+        var banner = labelsFromBanner(parts[0]);
+        var head = banner ? banner.head : parts[0];
+        var chips = (banner && banner.chips) || labelsFromTable(html);
         return (
           '<div class="brief-board"><div class="brief-head">' +
-          parts[0] +
+          placeBriefLabels(head, chips) +
           "</div>" +
           panel(sections[0].title, bodies[0], " brief-kpis") +
           '<div class="brief-split">' +

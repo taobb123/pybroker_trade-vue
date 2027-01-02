@@ -909,6 +909,31 @@ def _names(items: list[str]) -> str:
     return "、".join(items) if items else "无"
 
 
+def format_label_results(labels: dict | None) -> list[tuple[str, str]]:
+    """标签表四行的展示文本。空标签时轮动记为无法计算，其余记为无。"""
+    labels = labels or {}
+    extra = ""
+    if labels.get("rotation_overlap") is not None:
+        extra = f"，5 日与 20 日领涨重合 {labels.get('rotation_overlap')} 个"
+        if labels.get("rotation_names"):
+            extra += f"（{'、'.join(labels.get('rotation_names') or [])}）"
+    return [
+        ("延续", _names(labels.get("continue") or [])),
+        (
+            "轮动",
+            ("是" if labels.get("rotation") else "否" if labels else "无法计算") + extra,
+        ),
+        ("退潮", _names(labels.get("ebb") or [])),
+        ("新方向", _names(labels.get("new") or [])),
+    ]
+
+
+def format_label_banner(labels: dict | None) -> str:
+    """复盘日志首行右侧用的标签摘要，口径与正文标签表一致。"""
+    parts = [f"**{name}** {value}" for name, value in format_label_results(labels)]
+    return "标签：" + "｜".join(parts)
+
+
 def _promotion_text(levels: list | None) -> str:
     rows = []
     for level in levels or []:
@@ -1075,18 +1100,7 @@ def render_markdown(ctx: dict) -> str:
         [
             "| 标签 | 结果 |",
             "| --- | --- |",
-            f"| 延续 | {_names(labels.get('continue') or [])} |",
-            "| 轮动 | {flag}{extra} |".format(
-                flag="是" if labels.get("rotation") else "否" if labels else "无法计算",
-                extra=(
-                    f"，5 日与 20 日领涨重合 {labels.get('rotation_overlap')} 个"
-                    + (f"（{'、'.join(labels.get('rotation_names') or [])}）" if labels.get("rotation_names") else "")
-                    if labels.get("rotation_overlap") is not None
-                    else ""
-                ),
-            ),
-            f"| 退潮 | {_names(labels.get('ebb') or [])} |",
-            f"| 新方向 | {_names(labels.get('new') or [])} |",
+            *[f"| {name} | {value} |" for name, value in format_label_results(labels)],
             "",
         ]
     )
@@ -2300,6 +2314,29 @@ def render_quant_report(
     log=None,
     now: datetime | None = None,
 ) -> str:
+    text, _labels = render_quant_bundle(
+        day,
+        promotion_levels=promotion_levels,
+        lianban_phase=lianban_phase,
+        calendar_note=calendar_note,
+        prev_day_hint=prev_day_hint,
+        log=log,
+        now=now,
+    )
+    return text
+
+
+def render_quant_bundle(
+    day: str,
+    *,
+    promotion_levels: list | None = None,
+    lianban_phase: str = "",
+    calendar_note: str = "",
+    prev_day_hint: str | None = None,
+    log=None,
+    now: datetime | None = None,
+) -> tuple[str, dict]:
+    """量化正文和标签。失败时正文仍保留各节，标签为空。"""
     try:
         ctx = assemble(
             day,
@@ -2314,7 +2351,7 @@ def render_quant_report(
         _log(log, f"量化复盘失败：{exc}")
         ctx = failure_ctx(day, str(exc), lianban_phase, calendar_note)
     ctx = _attach_vix(ctx)
-    return render_markdown(ctx)
+    return render_markdown(ctx), ctx.get("labels") or {}
 
 
 def self_test() -> None:
@@ -2481,10 +2518,28 @@ def self_test() -> None:
     assert "+2.97%" in filled_text
     assert "低于 20" in filled_text
     assert "美股最近一根是 2026-11-12" in filled_text
+    assert format_label_results({}) == [
+        ("延续", "无"),
+        ("轮动", "无法计算"),
+        ("退潮", "无"),
+        ("新方向", "无"),
+    ]
+    sample_labels = {
+        "continue": [],
+        "rotation": False,
+        "rotation_overlap": 1,
+        "rotation_names": ["石油石化"],
+        "ebb": [],
+        "new": ["国防军工"],
+    }
+    assert format_label_banner(sample_labels) == (
+        "标签：**延续** 无｜**轮动** 否，5 日与 20 日领涨重合 1 个（石油石化）｜**退潮** 无｜**新方向** 国防军工"
+    )
     text = render_markdown(failure_ctx("2026-11-13", "测试中断", "冰点期", ""))
     for title in ("## 柏拉爱空", "## 板块强弱", "## 市场广度与风险偏好", "## 美股恐慌指数", "## 情绪指数", "## 市场阶段", "## 明日观察", "## 简短复盘结论"):
         assert title in text
     assert "无法计算" in text
+    assert "| 轮动 | 无法计算 |" in text
     assert "研究参数" in text
     assert "不构成收益承诺" in text
     assert "40%" in text
